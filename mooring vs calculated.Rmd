@@ -1,0 +1,285 @@
+---
+title: "co2 stuff"
+author: "aidan"
+date: "2024-02-26"
+output: github_document
+---
+
+```{r}
+library(anytime)
+```
+
+
+#read in
+```{r}
+productivity <- read.csv("erdMH1ppmday_e932_d45d_c762.csv") #this is the satellite data
+chlorophyll <- read.csv("erdMWchlamday_58e3_26c5_ddc8.csv") 
+SST <- read.csv("erdMWsstdmday_acd4_b7fc_ab88.csv")
+
+mooring <- read.csv("mooring2010-2023_CCE1_122W_33N.csv") #in situ mooring date
+
+#how well do mooring and satellite data match??
+```
+
+```{r}
+chlorophyll$time <- anytime(chlorophyll$time) #anytime - allows us to manipulate dates and times that WE WANT
+
+chlorophyll <- chlorophyll[-1,] #takes off the first row
+
+chlorophyll$time <- as.POSIXct(chlorophyll$time, format = "%Y/%m/%d %H:%M:%S") 
+
+
+jan_sat <- subset(chlorophyll, format(time, "%m") == "01")
+
+jan_sat <- as.numeric(jan_sat$chlorophyll)
+
+jan_sat <- data.frame(jan_sat)
+str(jan_sat)
+
+jan_sat$pCO2 <- -101.3*jan_sat+354.78
+
+
+```
+
+```{r}
+#format into a date that R can use
+jan_moor <- as.Date(mooring$Date)
+jan_moor <- data.frame(jan_moor)
+mooring$Date <- as.Date(mooring$Date, format = "%m/%d/%Y")
+
+#subsetting the data, only every day of the 16th of january
+jan_moor <- subset(mooring, format(Date, "%m") == "01" & format(Date, "%d") == "16")
+jan_moor <- data.frame(jan_moor)
+
+#takes a random sample?
+jan_moor <- jan_moor[sample(nrow(jan_moor), 15), ]
+
+#combines pCO2 data to make bigger dataframe
+combined <- data.frame(jan_moor$xCO2..SW..wet...umol.mol., jan_sat$pCO2)
+
+#lM, summary, anova, assumptions
+names(combined)
+compare <- lm(jan_moor.xCO2..SW..wet...umol.mol. ~ jan_sat, data = combined)
+summary(compare)
+
+anova_test <- aov(jan_moor.xCO2..SW..wet...umol.mol.~ jan_sat, data = combined)
+anova(anova_test)
+
+plot(combined$jan_moor.xCO2..SW..wet...umol.mol., combined$jan_sat, )
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+#deletes columns
+```{r}
+productivity <- productivity[-c(1:4)]
+chlorophyll <- chlorophyll[-c(1:4)]
+SST <- SST[-c(1:4)]
+```
+
+#deletes first row
+```{r}
+productivity <- productivity[!productivity$productivity == "mg C m-2 day-1", ]
+chlorophyll <- chlorophyll[!chlorophyll$chlorophyll == "mg m-3", ]
+SST <- SST[!SST$sst == "degree_C", ]
+
+```
+
+#have to make it a dataframe
+```{r}
+productivity <- data.frame(productivity)
+chlorophyll <- data.frame(chlorophyll)
+SST <- data.frame(SST)
+```
+
+#getting rid of NaN
+```{r}
+productivity <- productivity[!productivity$productivity == "NaN", ]
+chlorophyll <- chlorophyll[!chlorophyll$chlorophyll == "NaN", ]
+SST <- SST[!SST$SST == "NaN", ]
+
+```
+
+#have to make it a dataframe again...
+```{r}
+productivity <- data.frame(productivity)
+chlorophyll <- data.frame(chlorophyll)
+SST <- data.frame(SST)
+```
+
+
+
+#need to make as type numeric for some reason. 
+```{r}
+productivity$productivity <- as.numeric(productivity$productivity)
+chlorophyll$chlorophyll <- as.numeric(chlorophyll$chlorophyll)
+SST$SST <- as.numeric(SST$SST)
+```
+
+#taking out only january and december cases
+```{r}
+
+dec_rows <- c(14, 26, 38, 50, 62, 74, 86, 98, 110, 122, 133, 145, 157, 168)
+dec_chlorophyll <- chlorophyll[dec_rows, ]
+
+jan_rows <- c(1, 15, 27, 39, 51, 63, 75, 87, 99, 111, 123, 134, 146, 158, 169)
+jan_chlorophyll <- chlorophyll[jan_rows, ]
+
+dec_chlorophyll <- data.frame(dec_chlorophyll)
+
+jan_chlorophyll <- data.frame(jan_chlorophyll)
+
+jan_dec <- data.frame(chlorophyll = c(dec_chlorophyll$dec_chlorophyll, jan_chlorophyll$jan_chlorophyll))
+
+jan_chlorophyll <- jan_chlorophyll[!jan_chlorophyll$jan_chlorophyll == "NA", ]
+
+dec_chlorophyll <- dec_chlorophyll[!dec_chlorophyll$dec_chlorophyll == "NA", ]
+
+jan_dec <- jan_dec[!jan_dec$chlorophyll == "NA", ]
+
+```
+
+
+#run through the empirical formulas
+```{r}
+dec99 <- -88.4*dec_chlorophyll+360.45
+jan00 <- -101.3*jan_chlorophyll+354.78
+dec04jan05 <- -98.8*jan_dec+358.24
+upwelling <- -3.36*SST$SST+373.85 #all sst
+
+
+
+par(mfrow = c(4, 2), mar = c(4, 4, 1, 1))
+
+
+plot(dec_chlorophyll, dec99, type = "b", col = "blue", main = "Dec 99", xlim = c(0,1), xlab = "chlorophyll concentration µmol m-2", ylab = "pCO2")
+
+plot(jan_chlorophyll, jan00, type = "b", col = "red", main = "Jan 00", xlim = c(0,1),  xlab = "chlorophyll concentration µmol m-2", ylab = "pCO2")
+
+plot(jan_dec, dec04jan05, type = "b", col = "purple", main = "Dec 04 - Jan 05", xlim = c(0,1),  xlab = "chlorophyll concentration µmol m-2", ylab = "pCO2")
+
+plot(SST$SST, upwelling, type = "b", col = "dark green", main = "Upwelling", xlab = "SST degrees celcius", ylab = "pCO2")
+
+
+```
+```{r}
+
+set.seed(10)
+
+mooring_random <- mooring[sample(nrow(mooring), 163), ]
+mooring_random <- as.numeric(mooring_random$xCO2..SW..wet...umol.mol.)
+
+money_frame <- data.frame(mooring_random, upwelling)
+
+moneyshot_lm <- lm(mooring_random ~ upwelling, data = money_frame)
+
+plot(money_frame$upwelling, money_frame$mooring_random, xlab = "upwelling data calculated", ylab = "in situ data mooring", main = "pCO2 calculated vs in situ")
+
+anova <- aov(mooring_random ~ upwelling, data = money_frame)
+summary(anova)
+summary(moneyshot_lm)
+
+cor(mooring_random, upwelling, method = "pearson")
+```
+
+```{r}
+jan <- data.frame(jan00)
+```
+
+
+
+
+```{r}
+
+jan_dec <- data.frame(jan_dec)
+jan_dec <- jan_dec[!is.na(jan_dec$jan_dec), ]
+
+```
+
+
+#takes january and december mooring data
+```{r}
+
+mooring$Date <- as.Date(mooring$Date, format = "%m/%d/%Y")
+december_mooring <- subset(mooring, format(Date, "%m") == "12")
+january_mooring <- subset(mooring, format(Date, "%m") == "01")
+
+dec_jan_mooring <- rbind(december_mooring, january_mooring)
+dec_jan_mooring <- data.frame(dec_jan_mooring)
+
+```
+
+```{r}
+
+set.seed(1)
+
+dec_jan_mooring <- dec_jan_mooring[sample(nrow(dec_jan_mooring), 27), ]
+dec_jan_mooring_rand <- as.numeric(dec_jan_mooring$xCO2..SW..wet...umol.mol.)
+
+money_frame1 <- data.frame(dec_jan_mooring_rand, jan_dec)
+
+moneyshot_lm1 <- lm(dec_jan_mooring_rand ~ jan_dec, data = money_frame1)
+
+plot(money_frame1$jan_dec, money_frame1$dec_jan_mooring_rand, xlab = "december and january data calculated", ylab = "in situ data mooring jan and dec", main = "pCO2 calculated vs in situ in january and december")
+
+anova1 <- aov(dec_jan_mooring_rand ~ jan_dec, data = money_frame1)
+summary(anova1)
+summary(moneyshot_lm1)
+
+cor(dec_jan_mooring_rand, jan_dec, method = "pearson")
+```
+
+
+
+
+```{r}
+hist(upwelling)
+hist(dec04jan05)
+hist(jan00)
+hist(dec99)
+range(upwelling)
+```
+
+
+```{r}
+dec99
+```
+```{r}
+dec_chlorophyll
+```
+
+
+
+
+```{r}
+names(mooring)
+```
+
+
+```{r}
+x <- subset(mooring, xCO2..SW..wet...umol.mol. > 0)
+
+hist(x$xCO2..SW..wet...umol.mol.)
+dec99frame <- data.frame(dec99)
+```
+
+
+
+
+
+
+
+
+
+
+
